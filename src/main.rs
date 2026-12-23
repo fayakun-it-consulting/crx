@@ -1,12 +1,12 @@
-use anyhow::{Context, Result, anyhow}; // anyhow 用于方便的错误处理
-use byteorder::{LittleEndian, ReadBytesExt}; // 用于读取小端整数
+use anyhow::{Context, Result, anyhow}; // for convenient error handling
+use byteorder::{LittleEndian, ReadBytesExt}; // for reading little-endian integers
 use clap::Parser;
 use log::{error, info, warn};
 use std::fs::File;
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 
-// 定义命令行参数结构体
+// Command-line argument structures
 #[derive(Parser, Debug)]
 #[clap(author = "Gemini AI", version = "0.1.0", about = "一个处理 Chrome CRX 文件的命令行工具 (Rust 版本)", long_about = None)]
 struct Cli {
@@ -19,50 +19,50 @@ struct Cli {
 
 #[derive(Parser, Debug)]
 enum Commands {
-    /// 根据扩展ID获取 CRX 下载链接
+    /// Get the CRX download link for an extension by ID
     FetchUrl {
-        /// Chrome 扩展程序的32位ID (例如: gighmmpiobklfepjocnamgkkbiglidom)
+        /// 32-character ID of a Chrome extension (e.g.: gighmmpiobklfepjocnamgkkbiglidom)
         #[clap(short, long)]
         id: String,
-        /// Chrome 产品版本 (prodversion)，用于构造下载链接。
-        /// 默认值来自 CRX_PROD_VERSION；若旧版本被服务端拒绝，请传一个较新的 Chrome 版本。
+        /// Chrome product version (prodversion) used to build the download link.
+        /// Defaults to CRX_PROD_VERSION; if the server rejects an old version, pass a more recent Chrome version.
         #[clap(short = 'p', long = "prodversion", default_value = CRX_PROD_VERSION)]
         prodversion: String,
     },
-    /// 将本地的 .crx 文件转换为 .zip 文件
+    /// Convert a local .crx file into a .zip file
     Convert {
-        /// 输入的 .crx 文件路径
+        /// Path to the input .crx file
         #[clap(value_parser)]
         input_crx: PathBuf,
-        /// 输出的 .zip 文件路径 (可选，如果不指定，将保存到与输入文件相同的目录)
+        /// Path to the output .zip file (optional; if not specified, saved in the same directory as the input)
         #[clap(short, long, value_parser, value_name = "OUTPUT_ZIP")]
         output: Option<PathBuf>,
     },
-    /// 下载 CRX 文件, 并可选择转换为 ZIP
+    /// Download the CRX file, with optional conversion to ZIP
     Download {
-        /// Chrome 扩展程序的32位ID
+        /// 32-character ID of a Chrome extension
         #[clap(short, long)]
         id: String,
-        /// Chrome 产品版本 (prodversion)，用于构造下载链接。
-        /// 默认值来自 CRX_PROD_VERSION；若旧版本被服务端拒绝，请传一个较新的 Chrome 版本。
+        /// Chrome product version (prodversion) used to build the download link.
+        /// Defaults to CRX_PROD_VERSION; if the server rejects an old version, pass a more recent Chrome version.
         #[clap(short = 'p', long = "prodversion", default_value = CRX_PROD_VERSION)]
         prodversion: String,
-        /// (可选) 保存下载的 .crx 文件的路径
+        /// (Optional) Path to save the downloaded .crx file
         #[clap(short = 'o', long = "out-crx", value_parser)]
         output_crx_path: Option<PathBuf>,
-        /// (可选) 保存转换后的 .zip 文件的路径. 如果指定此项, 将会自动进行转换.
+        /// (Optional) Path to save the converted .zip file. If specified, conversion will be performed automatically.
         #[clap(short = 'z', long = "out-zip", value_parser)]
         output_zip_path: Option<PathBuf>,
     },
 }
 
-// CRX 文件相关的常量
+// Constants related to CRX files
 const CRX_MAGIC_NUMBER: &[u8; 4] = b"Cr24";
 const CRX_DOWNLOAD_BASE_URL: &str = "https://clients2.google.com/service/update2/crx";
 const CRX_PROD_VERSION: &str = "124.0.6367.201";
 const CRX_NACL_ARCH: &str = "x86-64";
 
-/// 验证并规范化扩展ID
+/// Validate and normalize an extension ID
 fn validate_and_normalize_id(id_str: &str) -> Result<String> {
     if id_str.len() != 32 {
         return Err(anyhow!("扩展ID '{}' 必须是32个字符长。", id_str));
@@ -73,7 +73,7 @@ fn validate_and_normalize_id(id_str: &str) -> Result<String> {
     Ok(id_str.to_ascii_lowercase())
 }
 
-/// 根据扩展ID构造CRX下载URL
+/// Construct the CRX download URL from an extension ID
 fn construct_crx_download_url(extension_id: &str, prodversion: &str) -> String {
     format!(
         "{}?response=redirect&prodversion={}&acceptformat=crx2,crx3&x=id%3D{}%26uc&nacl_arch={}",
@@ -81,7 +81,7 @@ fn construct_crx_download_url(extension_id: &str, prodversion: &str) -> String {
     )
 }
 
-/// 将CRX文件数据转换为ZIP文件数据
+/// Convert CRX file data into ZIP file data
 fn convert_crx_bytes_to_zip_bytes(crx_data: &[u8]) -> Result<Vec<u8>> {
     info!("开始转换CRX数据到ZIP格式...");
     if crx_data.len() < 12 {
@@ -156,7 +156,7 @@ fn convert_crx_bytes_to_zip_bytes(crx_data: &[u8]) -> Result<Vec<u8>> {
     Ok(zip_data)
 }
 
-/// 从文件路径读取CRX文件内容，转换为ZIP，并写入到输出文件路径
+/// Read CRX file content from a path, convert it to ZIP, and write to the output path
 async fn convert_crx_file_to_zip_file(input_path: &Path, output_path: &Path) -> Result<()> {
     info!("正在从 '{}' 读取CRX文件...", input_path.display());
     let mut crx_file = File::open(input_path)
@@ -185,7 +185,7 @@ async fn convert_crx_file_to_zip_file(input_path: &Path, output_path: &Path) -> 
     Ok(())
 }
 
-/// 下载文件到内存中的 Vec<u8>
+/// Download a file into memory as a Vec<u8>
 async fn download_file_to_bytes(client: &reqwest::Client, url: &str) -> Result<Vec<u8>> {
     info!("开始下载文件从 '{}' 到内存", url);
     let response = client
@@ -240,7 +240,7 @@ async fn main() -> Result<()> {
                 ));
             }
 
-            // 如果未指定输出路径，则自动生成一个在相同目录下的 .zip 文件路径
+            // If no output path is specified, automatically generate a .zip path in the same directory
             let final_output_zip = match output {
                 Some(path) => {
                     if path.is_dir() {
@@ -252,7 +252,7 @@ async fn main() -> Result<()> {
                     path
                 },
                 None => {
-                    // 从输入路径提取文件名并更改扩展名为 .zip
+                    // Extract the filename from the input path and change the extension to .zip
                     let stem = input_crx.file_stem().ok_or_else(|| anyhow!("无法获取输入文件名"))?;
                     let mut output_path = input_crx.clone();
                     output_path.set_file_name(stem);
@@ -276,42 +276,42 @@ async fn main() -> Result<()> {
             mut output_crx_path,
             mut output_zip_path,
         } => {
-            // 在 output_crx_path 和 output_zip_path 可能被移动之前，记录它们是否被指定
+            // Record whether these were specified before output_crx_path and output_zip_path are moved
             let was_crx_path_specified = output_crx_path.is_some();
             let was_zip_path_specified = output_zip_path.is_some();
 
             if !was_crx_path_specified && !was_zip_path_specified {
                 warn!("未指定任何输出路径 (--out-crx 或 --out-zip)。将仅尝试获取下载链接并打印。");
-                // 注意：如果仅打印链接，则不需要下载。
+                // Note: no download is needed if we only print the link.
             }
 
             let normalized_id = validate_and_normalize_id(&id)?;
             let download_url = construct_crx_download_url(&normalized_id, &prodversion);
             info!("构造的CRX下载链接: {}", download_url);
 
-            // 如果没有指定任何输出路径，只打印链接然后退出
+            // If no output path was specified, just print the link and exit
             if !was_crx_path_specified && !was_zip_path_specified {
                 println!("CRX 下载链接 (未执行下载或转换): {}", download_url);
-                return Ok(()); // 直接返回
+                return Ok(()); // Return directly
             }
 
             let client = reqwest::Client::new();
             let mut crx_bytes_opt: Option<Vec<u8>> = None;
 
-            // 1. 下载CRX (仅当至少指定了一个输出路径时才下载)
-            //  这个条件在上面已经处理了，如果两个路径都未指定，则已提前返回
+            // 1. Download the CRX (only download if at least one output path was specified)
+            //   This is already handled above; if both paths are unspecified, we return early
             match download_file_to_bytes(&client, &download_url).await {
                 Ok(downloaded_data) => {
                     crx_bytes_opt = Some(downloaded_data);
                 }
                 Err(e) => {
                     error!("下载CRX文件失败: {}", e);
-                    // 如果下载失败，后续的保存和转换操作将无法进行
-                    // crx_bytes_opt 将保持为 None
+                    // If the download failed, subsequent save and conversion steps cannot proceed
+                    // crx_bytes_opt stays None
                 }
             }
 
-            // 2. 保存CRX文件 (如果指定了路径 AND 下载成功)
+            // 2. Save the CRX file (if a path was specified AND the download succeeded)
             if let Some(crx_path_val) = output_crx_path.take() {
                 if let Some(bytes_to_save) = &crx_bytes_opt {
                     if let Some(parent) = crx_path_val.parent() {
@@ -329,7 +329,7 @@ async fn main() -> Result<()> {
                     })?;
                     println!("CRX文件已成功下载并保存到: {}", crx_path_val.display());
                 } else if was_crx_path_specified {
-                    // crx_path_val 被指定了，但是 crx_bytes_opt 是 None (意味着下载失败)
+                    // crx_path_val was specified, but crx_bytes_opt is None (meaning the download failed)
                     error!(
                         "无法保存CRX文件到 '{}'，因为下载失败或数据为空。",
                         crx_path_val.display()
@@ -337,9 +337,9 @@ async fn main() -> Result<()> {
                 }
             }
 
-            // 3. 转换并保存ZIP文件 (如果指定了路径 AND 下载成功)
+            // 3. Convert and save the ZIP file (if a path was specified AND the download succeeded)
             if let Some(zip_path_val) = output_zip_path.take() {
-                // 使用 .take() 来消耗 Option
+                // Use .take() to move out the Option value
                 if let Some(bytes_to_convert) = &crx_bytes_opt {
                     if let Some(parent) = zip_path_val.parent() {
                         if !parent.exists() {
@@ -367,7 +367,7 @@ async fn main() -> Result<()> {
                         }
                     }
                 } else if was_zip_path_specified {
-                    // zip_path_val 被指定了，但是 crx_bytes_opt 是 None (意味着下载失败)
+                    // zip_path_val was specified, but crx_bytes_opt is None (meaning the download failed)
                     error!(
                         "无法转换并保存ZIP文件到 '{}'，因为下载失败或CRX数据为空。",
                         zip_path_val.display()
