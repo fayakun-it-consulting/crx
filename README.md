@@ -72,6 +72,14 @@ crx fetch-url --id gighmmpiobklfepjocnamgkkbiglidom
 
 Replace `gighmmpiobklfepjocnamgkkbiglidom` with the ID of the extension you want to download.
 
+By default this uses the Chrome product version `124.0.6367.201`. If Google's endpoint rejects this stale version (returning an empty result), override it with a current Chrome version:
+
+```bash
+crx fetch-url --id gighmmpiobklfepjocnamgkkbiglidom --prodversion 130.0.6733.74
+```
+
+This is a common workaround when the default version no longer works.
+
 ### Downloading a Chrome Extension
 
 ```bash
@@ -88,6 +96,12 @@ To download and convert to ZIP in one step:
 
 ```bash
 crx download --id gighmmpiobklfepjocnamgkkbiglidom --out-zip path/to/save.zip
+```
+
+Like `fetch-url`, the `download` command also accepts the optional `--prodversion` (`-p`) flag to override the Chrome version used to build the download URL. Pass a current version if the default one is rejected:
+
+```bash
+crx download --id gighmmpiobklfepjocnamgkkbiglidom --out-zip path/to/save.zip --prodversion 130.0.6733.74
 ```
 
 ## Verbose Output

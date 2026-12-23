@@ -5,6 +5,15 @@ All notable changes to the CRX Tool project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- `--prodversion` / `-p` flag on both `fetch-url` and `download` to override the Chrome product version (`prodversion`) used in the Google download URL
+- This makes it possible to pass a current Chrome version when Google's endpoint rejects the default (stale) version, as a workaround for empty/failed downloads
+
+### Changed
+- `construct_crx_download_url` now takes the `prodversion` as an argument instead of using a hardcoded constant
+
 ## [0.1.0] - 2024-05-23
 
 ### Added

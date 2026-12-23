@@ -24,6 +24,10 @@ enum Commands {
         /// Chrome 扩展程序的32位ID (例如: gighmmpiobklfepjocnamgkkbiglidom)
         #[clap(short, long)]
         id: String,
+        /// Chrome 产品版本 (prodversion)，用于构造下载链接。
+        /// 默认值来自 CRX_PROD_VERSION；若旧版本被服务端拒绝，请传一个较新的 Chrome 版本。
+        #[clap(short = 'p', long = "prodversion", default_value = CRX_PROD_VERSION)]
+        prodversion: String,
     },
     /// 将本地的 .crx 文件转换为 .zip 文件
     Convert {
@@ -39,6 +43,10 @@ enum Commands {
         /// Chrome 扩展程序的32位ID
         #[clap(short, long)]
         id: String,
+        /// Chrome 产品版本 (prodversion)，用于构造下载链接。
+        /// 默认值来自 CRX_PROD_VERSION；若旧版本被服务端拒绝，请传一个较新的 Chrome 版本。
+        #[clap(short = 'p', long = "prodversion", default_value = CRX_PROD_VERSION)]
+        prodversion: String,
         /// (可选) 保存下载的 .crx 文件的路径
         #[clap(short = 'o', long = "out-crx", value_parser)]
         output_crx_path: Option<PathBuf>,
@@ -66,10 +74,10 @@ fn validate_and_normalize_id(id_str: &str) -> Result<String> {
 }
 
 /// 根据扩展ID构造CRX下载URL
-fn construct_crx_download_url(extension_id: &str) -> String {
+fn construct_crx_download_url(extension_id: &str, prodversion: &str) -> String {
     format!(
         "{}?response=redirect&prodversion={}&acceptformat=crx2,crx3&x=id%3D{}%26uc&nacl_arch={}",
-        CRX_DOWNLOAD_BASE_URL, CRX_PROD_VERSION, extension_id, CRX_NACL_ARCH
+        CRX_DOWNLOAD_BASE_URL, prodversion, extension_id, CRX_NACL_ARCH
     )
 }
 
@@ -216,9 +224,9 @@ async fn main() -> Result<()> {
     env_logger::Builder::new().filter_level(log_level).init();
 
     match cli.command {
-        Commands::FetchUrl { id } => {
+        Commands::FetchUrl { id, prodversion } => {
             let normalized_id = validate_and_normalize_id(&id)?;
-            let url = construct_crx_download_url(&normalized_id);
+            let url = construct_crx_download_url(&normalized_id, &prodversion);
             println!("CRX 下载链接: {}", url);
         }
         Commands::Convert {
@@ -264,6 +272,7 @@ async fn main() -> Result<()> {
         }
         Commands::Download {
             id,
+            prodversion,
             mut output_crx_path,
             mut output_zip_path,
         } => {
@@ -277,7 +286,7 @@ async fn main() -> Result<()> {
             }
 
             let normalized_id = validate_and_normalize_id(&id)?;
-            let download_url = construct_crx_download_url(&normalized_id);
+            let download_url = construct_crx_download_url(&normalized_id, &prodversion);
             info!("构造的CRX下载链接: {}", download_url);
 
             // 如果没有指定任何输出路径，只打印链接然后退出
