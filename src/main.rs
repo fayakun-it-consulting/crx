@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 
 // Command-line argument structures
 #[derive(Parser, Debug)]
-#[clap(author = "Gemini AI", version = "0.1.0", about = "一个处理 Chrome CRX 文件的命令行工具 (Rust 版本)", long_about = None)]
+#[clap(author = "Gemini AI", version = "0.1.0", about = "A command-line tool for handling Chrome CRX files (Rust version)", long_about = None)]
 struct Cli {
     #[clap(subcommand)]
     command: Commands,
 
-    #[clap(short, long, action = clap::ArgAction::Count, global = true, help = "增加日志详细程度 (-v, -vv)")]
+    #[clap(short, long, action = clap::ArgAction::Count, global = true, help = "Increase log verbosity (-v, -vv)")]
     verbose: u8,
 }
 
@@ -65,10 +65,10 @@ const CRX_NACL_ARCH: &str = "x86-64";
 /// Validate and normalize an extension ID
 fn validate_and_normalize_id(id_str: &str) -> Result<String> {
     if id_str.len() != 32 {
-        return Err(anyhow!("扩展ID '{}' 必须是32个字符长。", id_str));
+        return Err(anyhow!("Extension ID '{}' must be 32 characters long.", id_str));
     }
     if !id_str.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err(anyhow!("扩展ID '{}' 必须仅包含字母数字字符。", id_str));
+        return Err(anyhow!("Extension ID '{}' must contain only alphanumeric characters.", id_str));
     }
     Ok(id_str.to_ascii_lowercase())
 }
@@ -83,41 +83,41 @@ fn construct_crx_download_url(extension_id: &str, prodversion: &str) -> String {
 
 /// Convert CRX file data into ZIP file data
 fn convert_crx_bytes_to_zip_bytes(crx_data: &[u8]) -> Result<Vec<u8>> {
-    info!("开始转换CRX数据到ZIP格式...");
+    info!("Starting to convert CRX data to ZIP format...");
     if crx_data.len() < 12 {
         return Err(anyhow!(
-            "CRX数据过短，无法解析头部 ({}字节)",
+            "CRX data is too short to parse the header ({} bytes)",
             crx_data.len()
         ));
     }
 
     if &crx_data[0..4] != CRX_MAGIC_NUMBER {
-        return Err(anyhow!("无效的CRX魔数。文件可能不是CRX格式。"));
+        return Err(anyhow!("Invalid CRX magic number. The file may not be in CRX format."));
     }
-    info!("CRX魔数验证通过。");
+    info!("CRX magic number validated.");
 
     let mut cursor = Cursor::new(&crx_data[4..]);
 
     let crx_version = cursor
         .read_u32::<LittleEndian>()
-        .context("读取CRX版本号失败")?;
-    info!("检测到CRX文件版本: {}", crx_version);
+        .context("Failed to read CRX version number")?;
+    info!("Detected CRX file version: {}", crx_version);
 
     let zip_start_offset: usize;
 
     match crx_version {
         2 => {
             if crx_data.len() < 16 {
-                return Err(anyhow!("CRX2 文件头部数据不足 ({}字节)", crx_data.len()));
+                return Err(anyhow!("CRX2 file header data is insufficient ({} bytes)", crx_data.len()));
             }
             let public_key_length = cursor
                 .read_u32::<LittleEndian>()
-                .context("读取CRX2公钥长度失败")? as usize;
+                .context("Failed to read CRX2 public key length")? as usize;
             let signature_length = cursor
                 .read_u32::<LittleEndian>()
-                .context("读取CRX2签名长度失败")? as usize;
+                .context("Failed to read CRX2 signature length")? as usize;
             info!(
-                "CRX2: 公钥长度 = {}, 签名长度 = {}",
+                "CRX2: public key length = {}, signature length = {}",
                 public_key_length, signature_length
             );
 
@@ -126,59 +126,59 @@ fn convert_crx_bytes_to_zip_bytes(crx_data: &[u8]) -> Result<Vec<u8>> {
         }
         3 => {
             if crx_data.len() < 12 {
-                return Err(anyhow!("CRX3 文件头部数据不足 ({}字节)", crx_data.len()));
+                return Err(anyhow!("CRX3 file header data is insufficient ({} bytes)", crx_data.len()));
             }
             let crx3_header_length = cursor
                 .read_u32::<LittleEndian>()
-                .context("读取CRX3头部长度失败")? as usize;
-            info!("CRX3: 头部数据长度 = {}", crx3_header_length);
+                .context("Failed to read CRX3 header length")? as usize;
+            info!("CRX3: header length = {}", crx3_header_length);
 
             let metadata_header_size = 4 + 4 + 4;
             zip_start_offset = metadata_header_size + crx3_header_length;
         }
         _ => {
-            return Err(anyhow!("不支持的CRX文件格式版本: {}", crx_version));
+            return Err(anyhow!("Unsupported CRX file format version: {}", crx_version));
         }
     }
 
-    info!("计算出的ZIP数据起始偏移量: {}", zip_start_offset);
+    info!("Calculated ZIP data start offset: {}", zip_start_offset);
 
     if zip_start_offset >= crx_data.len() {
         return Err(anyhow!(
-            "计算的ZIP数据起始偏移量 ({}) 超出文件总长度 ({})。文件可能已损坏或格式不正确。",
+            "The calculated ZIP data start offset ({}) exceeds the file's total length ({}). The file may be corrupted or in an invalid format.",
             zip_start_offset,
             crx_data.len()
         ));
     }
 
     let zip_data = crx_data[zip_start_offset..].to_vec();
-    info!("成功提取ZIP数据 ({}字节)。", zip_data.len());
+    info!("Successfully extracted ZIP data ({} bytes).", zip_data.len());
     Ok(zip_data)
 }
 
 /// Read CRX file content from a path, convert it to ZIP, and write to the output path
 async fn convert_crx_file_to_zip_file(input_path: &Path, output_path: &Path) -> Result<()> {
-    info!("正在从 '{}' 读取CRX文件...", input_path.display());
+    info!("Reading CRX file from '{}'...", input_path.display());
     let mut crx_file = File::open(input_path)
-        .with_context(|| format!("打开CRX输入文件 '{}' 失败", input_path.display()))?;
+        .with_context(|| format!("Failed to open CRX input file '{}'", input_path.display()))?;
 
     let mut crx_data = Vec::new();
     crx_file
         .read_to_end(&mut crx_data)
-        .with_context(|| format!("读取CRX文件 '{}' 内容失败", input_path.display()))?;
-    info!("CRX文件读取完毕 ({}字节)。", crx_data.len());
+        .with_context(|| format!("Failed to read CRX file '{}' content", input_path.display()))?;
+    info!("CRX file read complete ({} bytes).", crx_data.len());
 
     let zip_data = convert_crx_bytes_to_zip_bytes(&crx_data)?;
 
-    info!("正在将ZIP数据写入到 '{}'...", output_path.display());
+    info!("Writing ZIP data to '{}'...", output_path.display());
     let mut zip_file = File::create(output_path)
-        .with_context(|| format!("创建ZIP输出文件 '{}' 失败", output_path.display()))?;
+        .with_context(|| format!("Failed to create ZIP output file '{}'", output_path.display()))?;
     zip_file
         .write_all(&zip_data)
-        .with_context(|| format!("写入ZIP数据到文件 '{}' 失败", output_path.display()))?;
+        .with_context(|| format!("Failed to write ZIP data to file '{}'", output_path.display()))?;
 
     println!(
-        "成功将 '{}' 转换为 '{}'",
+        "Successfully converted '{}' to '{}'",
         input_path.display(),
         output_path.display()
     );
@@ -187,16 +187,16 @@ async fn convert_crx_file_to_zip_file(input_path: &Path, output_path: &Path) -> 
 
 /// Download a file into memory as a Vec<u8>
 async fn download_file_to_bytes(client: &reqwest::Client, url: &str) -> Result<Vec<u8>> {
-    info!("开始下载文件从 '{}' 到内存", url);
+    info!("Starting download of file from '{}' to memory", url);
     let response = client
         .get(url)
         .send()
         .await
-        .with_context(|| format!("发送下载请求到 '{}' 失败", url))?;
+        .with_context(|| format!("Failed to send download request to '{}'", url))?;
 
     if !response.status().is_success() {
         return Err(anyhow!(
-            "下载文件失败: URL '{}' 返回 HTTP状态码 {}",
+            "Failed to download file: URL '{}' returned HTTP status {}",
             url,
             response.status()
         ));
@@ -205,9 +205,9 @@ async fn download_file_to_bytes(client: &reqwest::Client, url: &str) -> Result<V
     let content = response
         .bytes()
         .await
-        .with_context(|| format!("读取来自 '{}' 的响应内容失败", url))?;
+        .with_context(|| format!("Failed to read response content from '{}'", url))?;
 
-    info!("文件成功下载到内存 ({}字节)", content.len());
+    info!("File successfully downloaded to memory ({} bytes)", content.len());
     Ok(content.to_vec())
 }
 
@@ -227,7 +227,7 @@ async fn main() -> Result<()> {
         Commands::FetchUrl { id, prodversion } => {
             let normalized_id = validate_and_normalize_id(&id)?;
             let url = construct_crx_download_url(&normalized_id, &prodversion);
-            println!("CRX 下载链接: {}", url);
+            println!("CRX download link: {}", url);
         }
         Commands::Convert {
             input_crx,
@@ -235,7 +235,7 @@ async fn main() -> Result<()> {
         } => {
             if !input_crx.exists() || !input_crx.is_file() {
                 return Err(anyhow!(
-                    "输入文件 '{}' 不存在或不是一个文件。",
+                    "Input file '{}' does not exist or is not a file.",
                     input_crx.display()
                 ));
             }
@@ -245,7 +245,7 @@ async fn main() -> Result<()> {
                 Some(path) => {
                     if path.is_dir() {
                         return Err(anyhow!(
-                            "输出路径 '{}' 是一个目录，请输入一个有效的文件名。",
+                            "Output path '{}' is a directory, please provide a valid filename.",
                             path.display()
                         ));
                     }
@@ -253,11 +253,11 @@ async fn main() -> Result<()> {
                 },
                 None => {
                     // Extract the filename from the input path and change the extension to .zip
-                    let stem = input_crx.file_stem().ok_or_else(|| anyhow!("无法获取输入文件名"))?;
+                    let stem = input_crx.file_stem().ok_or_else(|| anyhow!("Failed to get input filename"))?;
                     let mut output_path = input_crx.clone();
                     output_path.set_file_name(stem);
                     output_path.set_extension("zip");
-                    info!("未指定输出路径，将使用自动生成的路径: {}", output_path.display());
+                    info!("No output path specified, using auto-generated path: {}", output_path.display());
                     output_path
                 }
             };
@@ -265,7 +265,7 @@ async fn main() -> Result<()> {
             if let Some(parent) = final_output_zip.parent() {
                 if !parent.exists() {
                     std::fs::create_dir_all(parent)
-                        .with_context(|| format!("创建输出目录 '{}' 失败", parent.display()))?;
+                        .with_context(|| format!("Failed to create output directory '{}'", parent.display()))?;
                 }
             }
             convert_crx_file_to_zip_file(&input_crx, &final_output_zip).await?;
@@ -281,17 +281,17 @@ async fn main() -> Result<()> {
             let was_zip_path_specified = output_zip_path.is_some();
 
             if !was_crx_path_specified && !was_zip_path_specified {
-                warn!("未指定任何输出路径 (--out-crx 或 --out-zip)。将仅尝试获取下载链接并打印。");
+                warn!("No output path specified (--out-crx or --out-zip). Will only attempt to fetch and print the download link.");
                 // Note: no download is needed if we only print the link.
             }
 
             let normalized_id = validate_and_normalize_id(&id)?;
             let download_url = construct_crx_download_url(&normalized_id, &prodversion);
-            info!("构造的CRX下载链接: {}", download_url);
+            info!("Constructed CRX download link: {}", download_url);
 
             // If no output path was specified, just print the link and exit
             if !was_crx_path_specified && !was_zip_path_specified {
-                println!("CRX 下载链接 (未执行下载或转换): {}", download_url);
+                println!("CRX download link (no download or conversion executed): {}", download_url);
                 return Ok(()); // Return directly
             }
 
@@ -305,7 +305,7 @@ async fn main() -> Result<()> {
                     crx_bytes_opt = Some(downloaded_data);
                 }
                 Err(e) => {
-                    error!("下载CRX文件失败: {}", e);
+                    error!("Failed to download CRX file: {}", e);
                     // If the download failed, subsequent save and conversion steps cannot proceed
                     // crx_bytes_opt stays None
                 }
@@ -317,21 +317,21 @@ async fn main() -> Result<()> {
                     if let Some(parent) = crx_path_val.parent() {
                         if !parent.exists() {
                             std::fs::create_dir_all(parent).with_context(|| {
-                                format!("创建CRX输出目录 '{}' 失败", parent.display())
+                                format!("Failed to create CRX output directory '{}'", parent.display())
                             })?;
                         }
                     }
                     let mut crx_file = File::create(&crx_path_val).with_context(|| {
-                        format!("创建CRX文件 '{}' 失败", crx_path_val.display())
+                        format!("Failed to create CRX file '{}'", crx_path_val.display())
                     })?;
                     crx_file.write_all(bytes_to_save).with_context(|| {
-                        format!("写入数据到CRX文件 '{}' 失败", crx_path_val.display())
+                        format!("Failed to write data to CRX file '{}'", crx_path_val.display())
                     })?;
-                    println!("CRX文件已成功下载并保存到: {}", crx_path_val.display());
+                    println!("CRX file successfully downloaded and saved to: {}", crx_path_val.display());
                 } else if was_crx_path_specified {
                     // crx_path_val was specified, but crx_bytes_opt is None (meaning the download failed)
                     error!(
-                        "无法保存CRX文件到 '{}'，因为下载失败或数据为空。",
+                        "Cannot save CRX file to '{}', because the download failed or the data is empty.",
                         crx_path_val.display()
                     );
                 }
@@ -344,23 +344,23 @@ async fn main() -> Result<()> {
                     if let Some(parent) = zip_path_val.parent() {
                         if !parent.exists() {
                             std::fs::create_dir_all(parent).with_context(|| {
-                                format!("创建ZIP输出目录 '{}' 失败", parent.display())
+                                format!("Failed to create ZIP output directory '{}'", parent.display())
                             })?;
                         }
                     }
                     match convert_crx_bytes_to_zip_bytes(bytes_to_convert) {
                         Ok(zip_data) => {
                             let mut zip_file = File::create(&zip_path_val).with_context(|| {
-                                format!("创建ZIP文件 '{}' 失败", zip_path_val.display())
+                                format!("Failed to create ZIP file '{}'", zip_path_val.display())
                             })?;
                             zip_file.write_all(&zip_data).with_context(|| {
-                                format!("写入数据到ZIP文件 '{}' 失败", zip_path_val.display())
+                                format!("Failed to write data to ZIP file '{}'", zip_path_val.display())
                             })?;
-                            println!("CRX文件已成功转换为ZIP并保存到: {}", zip_path_val.display());
+                            println!("CRX file successfully converted to ZIP and saved to: {}", zip_path_val.display());
                         }
                         Err(e) => {
                             error!(
-                                "转换CRX到ZIP失败 (尝试保存到 '{}'): {}",
+                                "Failed to convert CRX to ZIP (attempting to save to '{}'): {}",
                                 zip_path_val.display(),
                                 e
                             );
@@ -369,7 +369,7 @@ async fn main() -> Result<()> {
                 } else if was_zip_path_specified {
                     // zip_path_val was specified, but crx_bytes_opt is None (meaning the download failed)
                     error!(
-                        "无法转换并保存ZIP文件到 '{}'，因为下载失败或CRX数据为空。",
+                        "Cannot convert and save ZIP file to '{}', because the download failed or the CRX data is empty.",
                         zip_path_val.display()
                     );
                 }
